@@ -1,7 +1,7 @@
 // Avisos de Vehículos e Inmuebles: el móvil (js/queries.js) debe sacar los mismos
 // que el hub de Homecore. Carga el código del escritorio de ../FinLock (o de
 // HOMECORE_DIR) para crear la BD con su esquema y comparar con sus funciones.
-// Ejecutar: node --test test/
+// Ejecutar desde la raíz del repo: node --test
 const { test } = require('node:test')
 const assert = require('node:assert')
 const fs = require('fs')
