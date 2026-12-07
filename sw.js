@@ -1,15 +1,18 @@
 // Service Worker — cachea el shell de la app para instalación PWA
-const CACHE = 'finlock-mobile-v1'
+// Estrategia «red primero»: con conexión siempre se sirve la última versión
+// publicada (así un cambio de formato del .enc llega al móvil sin reinstalar);
+// sin conexión se usa la copia en caché. Subir CACHE al cambiar la lista SHELL.
+const CACHE = 'finlock-mobile-v2'
 const SHELL = [
-  '/',
-  '/index.html',
-  '/css/style.css',
-  '/js/config.js',
-  '/js/crypto.js',
-  '/js/drive.js',
-  '/js/queries.js',
-  '/js/app.js',
-  '/manifest.json'
+  './',
+  './index.html',
+  './css/style.css',
+  './js/config.js',
+  './js/crypto.js',
+  './js/drive.js',
+  './js/queries.js',
+  './js/app.js',
+  './manifest.json'
 ]
 
 self.addEventListener('install', e => {
@@ -31,11 +34,20 @@ self.addEventListener('activate', e => {
 self.addEventListener('fetch', e => {
   // Nunca cachear llamadas a APIs externas
   const url = e.request.url
-  if (url.includes('googleapis.com') ||
+  if (e.request.method !== 'GET' ||
+      url.includes('googleapis.com') ||
       url.includes('accounts.google.com') ||
       url.includes('cdnjs.cloudflare.com')) return
 
   e.respondWith(
-    caches.match(e.request).then(r => r || fetch(e.request))
+    fetch(e.request)
+      .then(r => {
+        if (r.ok) {
+          const copia = r.clone()
+          caches.open(CACHE).then(c => c.put(e.request, copia))
+        }
+        return r
+      })
+      .catch(() => caches.match(e.request))
   )
 })

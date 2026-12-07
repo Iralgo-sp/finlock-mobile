@@ -178,7 +178,8 @@ async function abrirArchivo() {
     mostrar('screen-app')
     setStatus('')
   } catch (e) {
-    const msg = e.message?.toLowerCase().includes('decrypt')
+    // AES-GCM con clave equivocada lanza OperationError (el mensaje varía según el navegador)
+    const msg = e.name === 'OperationError' || e.message?.toLowerCase().includes('decrypt')
       ? 'Contraseña incorrecta'
       : 'Error al abrir: ' + e.message
     setStatus(msg, 'error')
