@@ -2,7 +2,7 @@
 // Estrategia «red primero»: con conexión siempre se sirve la última versión
 // publicada (así un cambio de formato del .enc llega al móvil sin reinstalar);
 // sin conexión se usa la copia en caché. Subir CACHE al cambiar la lista SHELL.
-const CACHE = 'finlock-mobile-v2'
+const CACHE = 'finlock-mobile-v3'
 const SHELL = [
   './',
   './index.html',
@@ -11,6 +11,7 @@ const SHELL = [
   './js/crypto.js',
   './js/drive.js',
   './js/queries.js',
+  './js/avisos.js',
   './js/app.js',
   './manifest.json'
 ]

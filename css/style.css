@@ -285,6 +285,78 @@ html, body {
 .networth-value.pos { color: var(--positive); }
 .networth-value.neg { color: var(--negative); }
 
+/* ── Tarjeta de avisos (Vehículos e Inmuebles) ───────────────────────────── */
+.avisos-card {
+  display: flex;
+  flex-direction: column;
+  padding: 14px 16px 6px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.avisos-titulo {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .07em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  margin-bottom: 6px;
+}
+
+.aviso-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 8px 0;
+  border-top: 1px solid var(--border);
+  font-size: 14px;
+  color: var(--text);
+}
+.aviso-row:first-of-type { border-top: none; }
+.aviso-row--extra { display: none; }
+.avisos-card.is-open .aviso-row--extra { display: flex; }
+.aviso-row--urgente { color: var(--negative); }
+
+.aviso-icono {
+  flex-shrink: 0;
+  display: flex;
+  padding-top: 1px;
+  color: var(--text-muted);
+}
+.aviso-row--urgente .aviso-icono { color: var(--negative); }
+
+.aviso-texto {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.35;
+}
+
+.aviso-meta {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  font-size: 12px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+.aviso-row--urgente .aviso-meta { color: var(--negative); }
+.aviso-importe { font-variant-numeric: tabular-nums; }
+
+.avisos-ver-todos {
+  align-self: flex-start;
+  margin: 2px 0 6px 26px;
+  padding: 4px 0;
+  border: none;
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--primary);
+  cursor: pointer;
+}
+
 /* ── Stats tiles (Inicio) ────────────────────────────────────────────────── */
 .stats-row {
   display: flex;

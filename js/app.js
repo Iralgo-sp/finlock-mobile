@@ -196,7 +196,13 @@ function renderCuentas() {
   const lista = document.getElementById('accounts-list')
   lista.innerHTML = ''
 
-  // Patrimonio neto al inicio
+  // Avisos de Vehículos e Inmuebles: un fallo aquí no debe impedir ver las cuentas
+  let avisos = []
+  try { avisos = getAvisos(_db) } catch (_) {}
+  lista.insertAdjacentHTML('beforeend', htmlAvisos(avisos))
+  activarAvisos(lista)
+
+  // Patrimonio neto
   lista.insertAdjacentHTML('beforeend', `
     <div class="networth-card">
       <span class="networth-label">Patrimonio neto</span>

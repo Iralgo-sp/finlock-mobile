@@ -105,3 +105,31 @@ test('config rota', async () => {
   // Revisión a +50 días: avisa con el valor por defecto (60)
   assert.ok(avisos.some(a => a.tipo === 'revision_renta' && a.texto.includes('Luis')))
 })
+
+test('htmlAvisos', () => {
+  // esc, eur y fecha son globales de app.js; aquí, sus mismas definiciones
+  const app = fs.readFileSync(path.join(MOVIL, 'js/app.js'), 'utf8')
+  const def = nombre => app.match(new RegExp(`^function ${nombre}[(].*$`, 'm'))[0]
+  const ctx = cargarMovil({ _archivos: ['js/avisos.js'],
+    fmtFecha: new Intl.DateTimeFormat('es-ES', { day: 'numeric', month: 'short' }) })
+  vm.runInContext([def('esc'), def('fecha')].join('\n'), ctx)
+  vm.runInContext(app.slice(app.indexOf('function eur('), app.indexOf('function fecha(')), ctx)
+
+  const a = (texto, extra = {}) => ({ modulo: 'vehiculos', tipo: 'itv', texto, fecha: '2026-12-20', vencido: false, urgente: false, ...extra })
+  const html = ctx.htmlAvisos([
+    a('ITV caducada: 1234ABC', { urgente: true, vencido: true, fecha: '2026-12-01' }),
+    a('<b>x</b> & y', { modulo: 'inmuebles', tipo: 'incidencia' }),
+    a('Pago seguro 1/3', { tipo: 'seguro', importe_cents: -12000 }),
+    a('cuatro'), a('cinco'), a('seis'),
+  ])
+  const cuenta = re => (html.match(re) || []).length
+  assert.ok(html.includes('Avisos (6)'))
+  assert.strictEqual(cuenta(/class="aviso-row[ "]/g), 6)
+  assert.strictEqual(cuenta(/aviso-row--extra/g), 2)
+  assert.strictEqual(cuenta(/aviso-row--urgente/g), 1)
+  assert.ok(html.includes('Ver todos (6)'))
+  assert.ok(html.includes('&lt;b&gt;x&lt;/b&gt; &amp; y'))
+  assert.ok(html.includes('-120,00 €'))  // eur() usa espacio de no separación
+  assert.strictEqual(ctx.htmlAvisos([]), '')
+  assert.ok(!ctx.htmlAvisos([a('uno')]).includes('Ver todos'))
+})
