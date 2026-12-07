@@ -133,3 +133,18 @@ test('htmlAvisos', () => {
   assert.strictEqual(ctx.htmlAvisos([]), '')
   assert.ok(!ctx.htmlAvisos([a('uno')]).includes('Ver todos'))
 })
+
+test('htmlAvisos con una fecha mal formada no rompe la tarjeta', () => {
+  const app = fs.readFileSync(path.join(MOVIL, 'js/app.js'), 'utf8')
+  const ctx = cargarMovil({ _archivos: ['js/avisos.js'],
+    fmtFecha: new Intl.DateTimeFormat('es-ES', { day: 'numeric', month: 'short' }) })
+  vm.runInContext(app.slice(app.indexOf('function eur('), app.indexOf('function formatMes(')), ctx)
+  const avisos = [
+    { modulo: 'vehiculos', tipo: 'itv', texto: 'ITV rara', fecha: '15/03/2027', vencido: false, urgente: false },
+    { modulo: 'inmuebles', tipo: 'contrato', texto: 'Contrato bien', fecha: '2027-01-16', vencido: false, urgente: false },
+  ]
+  const html = ctx.htmlAvisos(avisos)
+  assert.ok(html.includes('ITV rara'))
+  assert.ok(html.includes('15/03/2027'))
+  assert.ok(html.includes('Contrato bien'))
+})

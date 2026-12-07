@@ -197,10 +197,10 @@ function renderCuentas() {
   lista.innerHTML = ''
 
   // Avisos de Vehículos e Inmuebles: un fallo aquí no debe impedir ver las cuentas
-  let avisos = []
-  try { avisos = getAvisos(_db) } catch (_) {}
-  lista.insertAdjacentHTML('beforeend', htmlAvisos(avisos))
-  activarAvisos(lista)
+  try {
+    lista.insertAdjacentHTML('beforeend', htmlAvisos(getAvisos(_db)))
+    activarAvisos(lista)
+  } catch (_) {}
 
   // Patrimonio neto
   lista.insertAdjacentHTML('beforeend', `

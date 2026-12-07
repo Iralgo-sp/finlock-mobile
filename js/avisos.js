@@ -8,6 +8,12 @@ const ICONO_AVISO = {
   inmuebles: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9v12h14V9"/><path d="M10 21v-6h4v6"/></svg>',
 }
 
+// Fecha corta; si en la BD hubiera una fecha mal formada se muestra tal cual
+// (fecha() lanzaría RangeError y dejaría sin pintar la pestaña)
+function fechaAviso(iso) {
+  try { return fecha(iso) } catch (_) { return esc(iso) }
+}
+
 // HTML de la tarjeta; cadena vacía si no hay avisos
 function htmlAvisos(avisos) {
   if (!avisos.length) return ''
@@ -20,7 +26,7 @@ function htmlAvisos(avisos) {
         <span class="aviso-icono">${ICONO_AVISO[a.modulo] || ''}</span>
         <span class="aviso-texto">${esc(a.texto)}</span>
         <span class="aviso-meta">
-          <span class="aviso-fecha">${fecha(a.fecha)}</span>
+          <span class="aviso-fecha">${fechaAviso(a.fecha)}</span>
           ${a.importe_cents != null ? `<span class="aviso-importe">${eur(a.importe_cents)}</span>` : ''}
         </span>
       </div>`
