@@ -313,3 +313,141 @@ function getTransacciones(db, accountId, signo = '', periodo = 'mes') {
     LIMIT 500
   `, [accountId])
 }
+
+// ── Avisos de Vehículos e Inmuebles ───────────────────────────────────────────
+// Los mismos que el hub de Homecore: traducción de getVehiculosAlertas
+// (db/vehiculos.js) y getInmueblesAlertas (db/inmuebles.js) del escritorio, sin
+// escribir nada en la BD. Si cambian allí, hay que cambiarlos aquí también.
+// Cada bloque va en su try/catch: un archivo sin las tablas de Homecore
+// (o con algo inesperado) simplemente no da avisos de esa parte.
+// Devuelve [{ modulo, tipo, texto, fecha, vencido, urgente, importe_cents? }]
+// ordenados por fecha.
+function getAvisos(db, hoy = new Date()) {
+  const isoDia = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+  const masDias = n => { const d = new Date(hoy); d.setDate(d.getDate() + n); return isoDia(d) }
+  const hoyStr = isoDia(hoy)
+  const en7    = masDias(7)
+  const hasta  = masDias(60)
+  const avisos = []
+  const add = (modulo, a) => avisos.push({
+    modulo, ...a, vencido: a.fecha < hoyStr, urgente: a.fecha <= en7,
+  })
+  const bloque = fn => { try { fn() } catch (_) {} }
+  const coche = (mat, marca, modelo) => `${mat} ${marca || ''} ${modelo || ''}`
+
+  // ITV: del último registro de inspección o, sin ninguno, de vehicles.itv_proxima
+  bloque(() => rows(db, `SELECT matricula, marca, modelo, proxima FROM (
+      SELECT v.matricula, v.marca, v.modelo,
+        COALESCE((SELECT fecha_proxima FROM vehicle_itv WHERE vehicle_id=v.id ORDER BY fecha DESC LIMIT 1), v.itv_proxima) AS proxima
+      FROM vehicles v WHERE v.estado='activo'
+    ) WHERE proxima IS NOT NULL AND proxima <= ?`, [hasta]).forEach(r =>
+    add('vehiculos', { tipo: 'itv', fecha: r.proxima,
+      texto: `${r.proxima < hoyStr ? 'ITV caducada' : 'ITV'}: ${coche(r.matricula, r.marca, r.modelo)}`.trim() })))
+
+  // Seguros: solo la última póliza de cada vehículo
+  bloque(() => rows(db, `SELECT v.matricula, v.marca, v.modelo, s.fecha_vencimiento AS venc, s.compania
+    FROM vehicle_insurance s JOIN vehicles v ON v.id=s.vehicle_id
+    WHERE s.fecha_vencimiento IS NOT NULL AND s.fecha_vencimiento <= ?
+      AND s.fecha_vencimiento = (SELECT MAX(x.fecha_vencimiento) FROM vehicle_insurance x WHERE x.vehicle_id = v.id)
+      AND v.estado='activo'`, [hasta]).forEach(r =>
+    add('vehiculos', { tipo: 'seguro', fecha: r.venc,
+      texto: `${r.venc < hoyStr ? 'Seguro vencido' : 'Seguro'} (${r.compania || '—'}): ${coche(r.matricula, r.marca, r.modelo)}`.trim() })))
+
+  // Pagos del seguro sin registrar (póliza contratada): todos los vencidos y,
+  // de cada póliza, el siguiente dentro del plazo
+  bloque(() => {
+    const conSiguiente = new Set()
+    rows(db, `SELECT p.insurance_id, v.matricula, v.marca, v.modelo, s.compania, p.numero,
+        (SELECT COUNT(*) FROM vehicle_insurance_payments x WHERE x.insurance_id = p.insurance_id) AS total,
+        p.fecha, p.importe_cents
+      FROM vehicle_insurance_payments p
+      JOIN vehicle_insurance s ON s.id = p.insurance_id
+      JOIN vehicles v ON v.id = s.vehicle_id
+      WHERE p.fecha_pago IS NULL AND p.fecha <= ? AND s.definitivo = 1 AND v.estado = 'activo'
+      ORDER BY p.fecha, p.numero`, [hasta]).forEach(r => {
+      if (r.fecha >= hoyStr) {
+        if (conSiguiente.has(r.insurance_id)) return
+        conSiguiente.add(r.insurance_id)
+      }
+      add('vehiculos', { tipo: 'seguro', fecha: r.fecha, importe_cents: -(r.importe_cents || 0),
+        texto: `Pago seguro ${r.numero}/${r.total} (${r.compania || '—'}): ${coche(r.matricula, r.marca, r.modelo)}`.trim() })
+    })
+  })
+
+  // Configuración de Inmuebles (Configuración > Inmuebles en el escritorio)
+  let cfg = { antelacion_dias: 0, aviso_revision_dias: 60 }
+  bloque(() => {
+    const v = rows(db, `SELECT valor FROM app_meta WHERE clave = 'inmuebles_facturacion_config'`)[0]?.valor
+    if (v) cfg = { ...cfg, ...JSON.parse(v) }
+  })
+
+  // Contratos que vencen o ya vencidos y aún activos
+  bloque(() => rows(db, `SELECT p.nombre, l.fecha_fin, t.nombre AS inquilino
+    FROM property_leases l
+    JOIN properties p ON p.id=l.property_id
+    JOIN property_tenants t ON t.id=l.tenant_id
+    WHERE l.estado='activo' AND l.fecha_fin IS NOT NULL AND l.fecha_fin <= ?`, [hasta]).forEach(r =>
+    add('inmuebles', { tipo: 'contrato', fecha: r.fecha_fin,
+      texto: `Contrato de ${r.nombre} (${r.inquilino}) ${r.fecha_fin < hoyStr ? 'vencido' : 'vence'}` })))
+
+  // Incidencias abiertas de prioridad alta o urgente
+  bloque(() => rows(db, `SELECT p.nombre, i.titulo, i.fecha_apertura
+    FROM property_incidents i JOIN properties p ON p.id=i.property_id
+    WHERE i.estado='abierta' AND i.prioridad IN ('alta','urgente')`).forEach(r =>
+    add('inmuebles', { tipo: 'incidencia', fecha: r.fecha_apertura, texto: `${r.nombre}: ${r.titulo}` })))
+
+  // Revisiones de renta, con su propia antelación
+  bloque(() => {
+    const hastaRev = masDias(Math.max(0, Number(cfg.aviso_revision_dias ?? 60) || 0))
+    rows(db, `SELECT p.nombre, l.proxima_revision_fecha AS fecha, t.nombre AS inquilino
+      FROM property_leases l
+      JOIN properties p ON p.id=l.property_id
+      JOIN property_tenants t ON t.id=l.tenant_id
+      WHERE l.estado='activo' AND l.proxima_revision_fecha IS NOT NULL
+        AND l.proxima_revision_fecha <= ?`, [hastaRev]).forEach(r =>
+      add('inmuebles', { tipo: 'revision_renta', fecha: r.fecha,
+        texto: `${r.fecha < hoyStr ? 'Revisión de renta atrasada' : 'Toca revisar la renta'} de ${r.inquilino} (${r.nombre})` }))
+  })
+
+  // Meses pendientes de facturar: un aviso por contrato, con la fecha (fin de
+  // mes) del periodo más antiguo
+  bloque(() => {
+    const limite = masDias(Number(cfg.antelacion_dias) || 0)
+    const mesesNombre = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio',
+      'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre']
+    const nombrePeriodo = periodo => {
+      const [anio, mes] = periodo.split('-').map(Number)
+      return `${mesesNombre[mes - 1]}${anio !== hoy.getFullYear() ? ' ' + anio : ''}`
+    }
+    const periodosEntre = (desde, hastaP) => {
+      const [y1, m1] = desde.split('-').map(Number)
+      const [y2, m2] = hastaP.split('-').map(Number)
+      const out = []
+      let y = y1, m = m1
+      while (y < y2 || (y === y2 && m <= m2)) {
+        out.push(`${y}-${String(m).padStart(2, '0')}`)
+        m++; if (m > 12) { m = 1; y++ }
+      }
+      return out
+    }
+    rows(db, `SELECT l.id, l.fecha_inicio, l.fecha_fin, l.facturacion_desde,
+        p.nombre AS inmueble, t.nombre AS inquilino
+      FROM property_leases l
+      JOIN properties p ON p.id=l.property_id
+      JOIN property_tenants t ON t.id=l.tenant_id
+      WHERE l.estado='activo'`).forEach(l => {
+      const emitidos = new Set(rows(db, 'SELECT periodo FROM property_invoices WHERE lease_id=?', [l.id]).map(r => r.periodo))
+      const fin = l.fecha_fin && l.fecha_fin < limite ? l.fecha_fin : limite
+      const periodos = periodosEntre(l.facturacion_desde || l.fecha_inicio, fin).filter(p => !emitidos.has(p))
+      if (!periodos.length) return
+      const [anio, mes] = periodos[0].split('-').map(Number)
+      const queFacturar = periodos.length === 1
+        ? nombrePeriodo(periodos[0])
+        : `${periodos.length} meses (${nombrePeriodo(periodos[0])} – ${nombrePeriodo(periodos[periodos.length - 1])})`
+      add('inmuebles', { tipo: 'factura', fecha: isoDia(new Date(anio, mes, 0)),
+        texto: `Toca facturar ${queFacturar} de ${l.inquilino} (${l.inmueble})` })
+    })
+  })
+
+  return avisos.sort((a, b) => a.fecha.localeCompare(b.fecha))
+}

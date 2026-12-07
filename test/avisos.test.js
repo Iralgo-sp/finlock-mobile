@@ -1,0 +1,107 @@
+// Avisos de Vehículos e Inmuebles: el móvil (js/queries.js) debe sacar los mismos
+// que el hub de Homecore. Carga el código del escritorio de ../FinLock (o de
+// HOMECORE_DIR) para crear la BD con su esquema y comparar con sus funciones.
+// Ejecutar: node --test test/
+const { test } = require('node:test')
+const assert = require('node:assert')
+const fs = require('fs')
+const path = require('path')
+const vm = require('vm')
+
+const HOMECORE = path.resolve(process.env.HOMECORE_DIR || path.join(__dirname, '../../FinLock'))
+const MOVIL = path.join(__dirname, '..')
+
+// Código del móvil en su propio contexto, como en el navegador (scripts globales)
+function cargarMovil(extra = {}) {
+  const ctx = vm.createContext({ Date, Math, String, Number, Object, Array, JSON, Set, Map, console, ...extra })
+  for (const f of ['js/queries.js', ...(extra._archivos || [])])
+    vm.runInContext(fs.readFileSync(path.join(MOVIL, f), 'utf8'), ctx, { filename: f })
+  return ctx
+}
+// Lo que devuelve el contexto vm es de otro «realm» (otro Array.prototype):
+// se copia para poder compararlo con deepStrictEqual
+const plano = x => JSON.parse(JSON.stringify(x))
+
+const iso = dias => {
+  const d = new Date(); d.setDate(d.getDate() + dias)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+const mesIso = meses => {
+  const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() + meses)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+}
+
+// BD vacía nueva con el esquema completo de Homecore (las funciones del
+// escritorio trabajan siempre sobre la última abierta)
+const escritorio = () => require(path.join(HOMECORE, 'db.js'))
+const bdNueva = () => escritorio().initEmpty()
+
+function poblar(db, config) {
+  const run = (sql, p = []) => db.run(sql, p)
+  // Vehículos
+  run(`INSERT INTO vehicles (id,matricula,marca,modelo,estado) VALUES ('v1','1234ABC','Seat','León','activo')`)
+  run(`INSERT INTO vehicle_itv (vehicle_id,fecha,fecha_proxima) VALUES ('v1',?,?)`, [iso(-400), iso(-5)])
+  run(`INSERT INTO vehicles (id,matricula,marca,modelo,estado,itv_proxima) VALUES ('v2','5678DEF','Kia','<Ceed> & co','activo',?)`, [iso(30)])
+  run(`INSERT INTO vehicles (id,matricula,marca,modelo,estado,itv_proxima) VALUES ('v3','9999ZZZ','Ford','Fiesta','baja',?)`, [iso(-10)])
+  // Póliza renovada: la anterior vencida no avisa; la nueva vence en 20 días
+  run(`INSERT INTO vehicle_insurance (id,vehicle_id,compania,fecha_vencimiento,definitivo) VALUES ('s0','v1','Mapfre',?,1)`, [iso(-345)])
+  run(`INSERT INTO vehicle_insurance (id,vehicle_id,compania,fecha_vencimiento,definitivo) VALUES ('s1','v1','Mapfre',?,1)`, [iso(20)])
+  run(`INSERT INTO vehicle_insurance_payments (id,insurance_id,numero,fecha,importe_cents) VALUES ('p1','s1',1,?,12000)`, [iso(-3)])
+  run(`INSERT INTO vehicle_insurance_payments (id,insurance_id,numero,fecha,importe_cents) VALUES ('p2','s1',2,?,12000)`, [iso(10)])
+  run(`INSERT INTO vehicle_insurance_payments (id,insurance_id,numero,fecha,importe_cents) VALUES ('p3','s1',3,?,12000)`, [iso(40)])
+  // Presupuesto no contratado: sus pagos no avisan
+  run(`INSERT INTO vehicle_insurance (id,vehicle_id,compania,fecha_vencimiento,definitivo) VALUES ('s2','v2','Otra',?,0)`, [iso(400)])
+  run(`INSERT INTO vehicle_insurance_payments (id,insurance_id,numero,fecha,importe_cents) VALUES ('p4','s2',1,?,5000)`, [iso(5)])
+  // Inmuebles
+  run(`INSERT INTO properties (id,nombre,direccion) VALUES ('i1','Piso Centro','C/ Mayor 1')`)
+  run(`INSERT INTO properties (id,nombre,direccion) VALUES ('i2','Local','C/ Menor 2')`)
+  run(`INSERT INTO property_tenants (id,nombre) VALUES ('t1','Ana')`)
+  run(`INSERT INTO property_tenants (id,nombre) VALUES ('t2','Luis')`)
+  run(`INSERT INTO property_leases (id,property_id,tenant_id,fecha_inicio,fecha_fin,renta_cents,estado,proxima_revision_fecha,facturacion_desde)
+       VALUES ('l1','i1','t1',?,?,80000,'activo',?,?)`, [iso(-700), iso(40), iso(10), mesIso(-3)])
+  run(`INSERT INTO property_leases (id,property_id,tenant_id,fecha_inicio,fecha_fin,renta_cents,estado,proxima_revision_fecha)
+       VALUES ('l2','i2','t2',?,?,50000,'activo',?)`, [iso(-100), iso(-2), iso(50)])
+  run(`INSERT INTO property_invoices (id,numero,lease_id,periodo,fecha_emision) VALUES ('f1','REC-1','l2',?,?)`, [mesIso(-3), iso(-90)])
+  run(`INSERT INTO property_incidents (id,property_id,titulo,fecha_apertura,estado,prioridad) VALUES ('n1','i1','Fuga de agua',?,'abierta','urgente')`, [iso(-1)])
+  run(`INSERT INTO property_incidents (id,property_id,titulo,fecha_apertura,estado,prioridad) VALUES ('n2','i1','Pintar',?,'abierta','normal')`, [iso(-1)])
+  if (config !== undefined) run(`INSERT INTO app_meta (clave,valor) VALUES ('inmuebles_facturacion_config',?)`, [config])
+}
+
+const clave = a => [a.texto, a.fecha, a.importe_cents ?? null]
+const ordenar = l => [...l].sort((a, b) => a[1].localeCompare(b[1]) || a[0].localeCompare(b[0]))
+
+test('coincide con el escritorio', async () => {
+  const dbmod = escritorio()
+  const db = await bdNueva()
+  poblar(db, '{"aviso_revision_dias":15,"antelacion_dias":0}')
+  const esperado = [...dbmod.getVehiculosAlertas(), ...dbmod.getInmueblesAlertas()]
+  const movil = plano(cargarMovil().getAvisos(db))
+  assert.ok(esperado.length >= 7, 'los datos de prueba deben generar avisos de todos los tipos')
+  assert.deepStrictEqual(ordenar(movil.map(clave)), ordenar(esperado.map(clave)))
+  // Ordenados por fecha
+  const fechas = movil.map(a => a.fecha)
+  assert.deepStrictEqual(fechas, [...fechas].sort())
+  // Módulo y urgencia
+  const itv = movil.find(a => a.tipo === 'itv' && a.vencido)
+  assert.strictEqual(itv.modulo, 'vehiculos')
+  assert.strictEqual(itv.urgente, true)
+  const contrato = movil.find(a => a.tipo === 'contrato' && !a.vencido)
+  assert.strictEqual(contrato.modulo, 'inmuebles')
+  assert.strictEqual(contrato.urgente, false)
+})
+
+test('sin tablas de Homecore', async () => {
+  const initSqlJs = require(path.join(HOMECORE, 'node_modules/sql.js'))
+  const SQL = await initSqlJs()
+  const db = new SQL.Database()
+  db.run('CREATE TABLE accounts (id TEXT)')
+  assert.deepStrictEqual(plano(cargarMovil().getAvisos(db)), [])
+})
+
+test('config rota', async () => {
+  const db2 = await bdNueva()
+  poblar(db2, '{roto')
+  const avisos = cargarMovil().getAvisos(db2)
+  // Revisión a +50 días: avisa con el valor por defecto (60)
+  assert.ok(avisos.some(a => a.tipo === 'revision_renta' && a.texto.includes('Luis')))
+})
