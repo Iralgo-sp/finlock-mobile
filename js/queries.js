@@ -406,6 +406,36 @@ function getAvisos(db, hoy = new Date()) {
     })
   })
 
+  // Impuesto de circulación (coches activos) y multas pendientes (aunque el coche se
+  // haya vendido), igual que _alertasImpuestoMultas del escritorio: el impuesto avisa
+  // desde 15 días antes del cargo, no avisa la semana siguiente y después, urgente,
+  // «no consta el cargo»; la multa, hasta el último día del 50 % (urgente los 5
+  // últimos) y, pasado o sin reducción, urgente con el importe completo.
+  const sumarDias = (f, n) => { const [a, m, d] = f.split('-').map(Number); return new Date(Date.UTC(a, m - 1, d + n)).toISOString().slice(0, 10) }
+  const ddmm = f => `${f.slice(8, 10)}/${f.slice(5, 7)}`
+  const eur = c => { const [e, d] = (Math.abs(c) / 100).toFixed(2).split('.'); return `${c < 0 ? '-' : ''}${e.replace(/\B(?=(\d{3})+(?!\d))/g, '.')},${d} €` }
+  const cocheJunto = (mat, marca, modelo) => coche(mat, marca, modelo).trim().replace(/\s+/g, ' ')
+  bloque(() => rows(db, `SELECT v.matricula, v.marca, v.modelo, t.fecha_cargo, t.importe_cents
+      FROM vehicle_taxes t JOIN vehicles v ON v.id = t.vehicle_id
+      WHERE t.fecha_pago IS NULL AND v.estado = 'activo' AND t.fecha_cargo <= ?`, [sumarDias(hoyStr, 15)]).forEach(r => {
+    const c = cocheJunto(r.matricula, r.marca, r.modelo)
+    if (r.fecha_cargo >= hoyStr) avisos.push({ modulo: 'vehiculos', tipo: 'impuesto', fecha: r.fecha_cargo, vencido: false, urgente: false,
+      texto: `Impuesto de circulación: ${c} — se cobra el ${ddmm(r.fecha_cargo)} · ${eur(r.importe_cents)}` })
+    else if (sumarDias(r.fecha_cargo, 7) < hoyStr) avisos.push({ modulo: 'vehiculos', tipo: 'impuesto', fecha: r.fecha_cargo,
+      vencido: true, urgente: true, texto: `Impuesto de circulación: ${c} — no consta el cargo del ${ddmm(r.fecha_cargo)}` })
+  }))
+  bloque(() => rows(db, `SELECT v.matricula, v.marca, v.modelo, f.fecha_notificacion, f.importe_cents, f.reducible
+      FROM vehicle_fines f JOIN vehicles v ON v.id = f.vehicle_id
+      WHERE f.fecha_pago IS NULL AND f.estado = 'pendiente'`).forEach(r => {
+    const c = cocheJunto(r.matricula, r.marca, r.modelo)
+    const limite = r.reducible ? sumarDias(r.fecha_notificacion, 20) : null
+    if (limite && limite >= hoyStr) avisos.push({ modulo: 'vehiculos', tipo: 'multa', fecha: limite, vencido: false,
+      urgente: limite <= sumarDias(hoyStr, 5),
+      texto: `Multa: ${c} — paga ${eur(Math.round(r.importe_cents / 2))} (50 %) hasta el ${ddmm(limite)}` })
+    else avisos.push({ modulo: 'vehiculos', tipo: 'multa', fecha: limite || r.fecha_notificacion, vencido: true, urgente: true,
+      texto: `Multa sin pagar: ${c} — ${eur(r.importe_cents)}` })
+  }))
+
   // Configuración de Inmuebles (Configuración > Inmuebles en el escritorio)
   let cfg = { antelacion_dias: 0, aviso_revision_dias: 60 }
   bloque(() => {

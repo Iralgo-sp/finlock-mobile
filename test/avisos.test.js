@@ -60,6 +60,11 @@ function poblar(db, config) {
   run(`INSERT INTO vehicles (id,matricula,marca,modelo,estado) VALUES ('v4','4444GHI','Opel','Corsa','activo')`)
   run(`INSERT INTO vehicle_maintenance (id,vehicle_id,fecha,concepto,proxima_revision_km,proxima_revision_fecha) VALUES ('m4','v4',?,'Aceite',50000,?)`, [iso(-100), iso(180)])
   run(`INSERT INTO vehicle_odometer (vehicle_id,fecha,km) VALUES ('v4',?,50100)`, [iso(0)])
+  // Impuesto de circulación (uno por llegar, otro sin constar) y multas (en plazo y fuera)
+  run(`INSERT INTO vehicle_taxes (id,vehicle_id,anio,fecha_cargo,importe_cents) VALUES ('t1','v4',2000,?,9500)`, [iso(10)])
+  run(`INSERT INTO vehicle_taxes (id,vehicle_id,anio,fecha_cargo,importe_cents) VALUES ('t2','v1',2001,?,123456)`, [iso(-10)])
+  run(`INSERT INTO vehicle_fines (id,vehicle_id,fecha_notificacion,importe_cents) VALUES ('mu1','v4',?,20000)`, [iso(-5)])
+  run(`INSERT INTO vehicle_fines (id,vehicle_id,fecha_notificacion,importe_cents) VALUES ('mu2','v3',?,20000)`, [iso(-25)])
   // Inmuebles
   run(`INSERT INTO properties (id,nombre,direccion) VALUES ('i1','Piso Centro','C/ Mayor 1')`)
   run(`INSERT INTO properties (id,nombre,direccion) VALUES ('i2','Local','C/ Menor 2')`)
@@ -86,6 +91,10 @@ test('coincide con el escritorio', async () => {
   const movil = plano(cargarMovil().getAvisos(db))
   assert.ok(esperado.length >= 9, 'los datos de prueba deben generar avisos de todos los tipos')
   assert.ok(movil.some(a => a.texto === 'Revisión: 1234ABC Seat León — faltan 1.200 km'))
+  assert.ok(movil.some(a => a.tipo === 'impuesto' && !a.urgente), 'impuesto por llegar')
+  assert.ok(movil.some(a => a.tipo === 'impuesto' && a.urgente && a.texto.includes('no consta')), 'impuesto sin constar')
+  assert.ok(movil.some(a => a.tipo === 'multa' && a.texto.includes('(50 %)')), 'multa en plazo')
+  assert.ok(movil.some(a => a.tipo === 'multa' && a.texto.startsWith('Multa sin pagar')), 'multa fuera de plazo')
   assert.deepStrictEqual(ordenar(movil.map(clave)), ordenar(esperado.map(clave)))
   // Ordenados por fecha
   const fechas = movil.map(a => a.fecha)
