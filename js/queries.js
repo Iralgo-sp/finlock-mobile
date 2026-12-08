@@ -374,6 +374,35 @@ function getAvisos(db, hoy = new Date()) {
     })
   })
 
+  // Próxima revisión que marca el coche (anotada en Mantenimiento): la de la última
+  // intervención que la tenga, medida con la última lectura del cuentakilómetros.
+  // Vencida, o a ≤ 1.500 km, o con la fecha en los próximos 60 días. Si solo avisa
+  // por km lleva la fecha de hoy, y es urgente solo si ya ha pasado o su fecha está cerca.
+  bloque(() => {
+    const fmtKm = n => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.')
+    rows(db, `SELECT v.matricula, v.marca, v.modelo,
+        (SELECT m.proxima_revision_km FROM vehicle_maintenance m WHERE m.vehicle_id = v.id
+          AND (m.proxima_revision_km IS NOT NULL OR m.proxima_revision_fecha IS NOT NULL)
+          ORDER BY m.fecha DESC, m.id DESC LIMIT 1) AS km,
+        (SELECT m.proxima_revision_fecha FROM vehicle_maintenance m WHERE m.vehicle_id = v.id
+          AND (m.proxima_revision_km IS NOT NULL OR m.proxima_revision_fecha IS NOT NULL)
+          ORDER BY m.fecha DESC, m.id DESC LIMIT 1) AS fecha,
+        (SELECT o.km FROM vehicle_odometer o WHERE o.vehicle_id = v.id ORDER BY o.fecha DESC, o.id DESC LIMIT 1) AS km_actual
+      FROM vehicles v WHERE v.estado = 'activo'`).forEach(r => {
+      if (r.km == null && !r.fecha) return
+      const faltan = r.km != null && r.km_actual != null ? r.km - r.km_actual : null
+      const dias = r.fecha ? Math.round((new Date(r.fecha + 'T12:00:00') - new Date(hoyStr + 'T12:00:00')) / 86400000) : null
+      const vencido = (faltan != null && faltan <= 0) || (dias != null && dias < 0)
+      const proximo = (faltan != null && faltan <= 1500) || (dias != null && dias <= 60)
+      if (!vencido && !proximo) return
+      const c = coche(r.matricula, r.marca, r.modelo).trim()
+      avisos.push({ modulo: 'vehiculos', tipo: 'revision', fecha: r.fecha || hoyStr, vencido,
+        urgente: vencido || (dias != null && dias <= 7),
+        texto: vencido ? `Revisión pasada: ${c}`
+          : `Revisión: ${c}${faltan != null && faltan <= 1500 ? ` — faltan ${fmtKm(faltan)} km` : ''}` })
+    })
+  })
+
   // Configuración de Inmuebles (Configuración > Inmuebles en el escritorio)
   let cfg = { antelacion_dias: 0, aviso_revision_dias: 60 }
   bloque(() => {

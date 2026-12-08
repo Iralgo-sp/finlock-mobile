@@ -52,6 +52,10 @@ function poblar(db, config) {
   // Presupuesto no contratado: sus pagos no avisan
   run(`INSERT INTO vehicle_insurance (id,vehicle_id,compania,fecha_vencimiento,definitivo) VALUES ('s2','v2','Otra',?,0)`, [iso(400)])
   run(`INSERT INTO vehicle_insurance_payments (id,insurance_id,numero,fecha,importe_cents) VALUES ('p4','s2',1,?,5000)`, [iso(5)])
+  // Próxima revisión (Mantenimiento): v1 a 1.200 km según su última lectura; v2 con la fecha ya pasada
+  run(`INSERT INTO vehicle_maintenance (id,vehicle_id,fecha,km,concepto,proxima_revision_km) VALUES ('m1','v1',?,80000,'Aceite',95000)`, [iso(-200)])
+  run(`INSERT INTO vehicle_odometer (vehicle_id,fecha,km) VALUES ('v1',?,93800)`, [iso(-1)])
+  run(`INSERT INTO vehicle_maintenance (id,vehicle_id,fecha,concepto,proxima_revision_fecha) VALUES ('m2','v2',?,'Aceite',?)`, [iso(-300), iso(-3)])
   // Inmuebles
   run(`INSERT INTO properties (id,nombre,direccion) VALUES ('i1','Piso Centro','C/ Mayor 1')`)
   run(`INSERT INTO properties (id,nombre,direccion) VALUES ('i2','Local','C/ Menor 2')`)
@@ -76,7 +80,8 @@ test('coincide con el escritorio', async () => {
   poblar(db, '{"aviso_revision_dias":15,"antelacion_dias":0}')
   const esperado = [...dbmod.getVehiculosAlertas(), ...dbmod.getInmueblesAlertas()]
   const movil = plano(cargarMovil().getAvisos(db))
-  assert.ok(esperado.length >= 7, 'los datos de prueba deben generar avisos de todos los tipos')
+  assert.ok(esperado.length >= 9, 'los datos de prueba deben generar avisos de todos los tipos')
+  assert.ok(movil.some(a => a.texto === 'Revisión: 1234ABC Seat León — faltan 1.200 km'))
   assert.deepStrictEqual(ordenar(movil.map(clave)), ordenar(esperado.map(clave)))
   // Ordenados por fecha
   const fechas = movil.map(a => a.fecha)
