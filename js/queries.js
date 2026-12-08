@@ -396,7 +396,10 @@ function getAvisos(db, hoy = new Date()) {
       const proximo = (faltan != null && faltan <= 1500) || (dias != null && dias <= 60)
       if (!vencido && !proximo) return
       const c = coche(r.matricula, r.marca, r.modelo).trim()
-      avisos.push({ modulo: 'vehiculos', tipo: 'revision', fecha: r.fecha || hoyStr, vencido,
+      // Fecha: la de la revisión si es la fecha lo que avisa; si avisan los km, hoy
+      const porKm = faltan != null && faltan <= 1500
+      const fecha = dias != null && (dias < 0 || (!porKm && dias <= 60)) ? r.fecha : hoyStr
+      avisos.push({ modulo: 'vehiculos', tipo: 'revision', fecha, vencido,
         urgente: vencido || (dias != null && dias <= 7),
         texto: vencido ? `Revisión pasada: ${c}`
           : `Revisión: ${c}${faltan != null && faltan <= 1500 ? ` — faltan ${fmtKm(faltan)} km` : ''}` })

@@ -56,6 +56,10 @@ function poblar(db, config) {
   run(`INSERT INTO vehicle_maintenance (id,vehicle_id,fecha,km,concepto,proxima_revision_km) VALUES ('m1','v1',?,80000,'Aceite',95000)`, [iso(-200)])
   run(`INSERT INTO vehicle_odometer (vehicle_id,fecha,km) VALUES ('v1',?,93800)`, [iso(-1)])
   run(`INSERT INTO vehicle_maintenance (id,vehicle_id,fecha,concepto,proxima_revision_fecha) VALUES ('m2','v2',?,'Aceite',?)`, [iso(-300), iso(-3)])
+  // v4: pasada por km con la fecha de la revisión aún lejos (el aviso lleva la fecha de hoy)
+  run(`INSERT INTO vehicles (id,matricula,marca,modelo,estado) VALUES ('v4','4444GHI','Opel','Corsa','activo')`)
+  run(`INSERT INTO vehicle_maintenance (id,vehicle_id,fecha,concepto,proxima_revision_km,proxima_revision_fecha) VALUES ('m4','v4',?,'Aceite',50000,?)`, [iso(-100), iso(180)])
+  run(`INSERT INTO vehicle_odometer (vehicle_id,fecha,km) VALUES ('v4',?,50100)`, [iso(0)])
   // Inmuebles
   run(`INSERT INTO properties (id,nombre,direccion) VALUES ('i1','Piso Centro','C/ Mayor 1')`)
   run(`INSERT INTO properties (id,nombre,direccion) VALUES ('i2','Local','C/ Menor 2')`)
