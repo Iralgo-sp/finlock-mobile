@@ -77,6 +77,17 @@ function poblar(db, config) {
   run(`INSERT INTO property_invoices (id,numero,lease_id,periodo,fecha_emision) VALUES ('f1','REC-1','l2',?,?)`, [mesIso(-3), iso(-90)])
   run(`INSERT INTO property_incidents (id,property_id,titulo,fecha_apertura,estado,prioridad) VALUES ('n1','i1','Fuga de agua',?,'abierta','urgente')`, [iso(-1)])
   run(`INSERT INTO property_incidents (id,property_id,titulo,fecha_apertura,estado,prioridad) VALUES ('n2','i1','Pintar',?,'abierta','normal')`, [iso(-1)])
+  // Certificado (uno viejo caducado y el vigente, que caduca en 30 días) y gas pasado
+  run(`INSERT INTO property_inspections (id,property_id,tipo,fecha,valido_hasta) VALUES ('r1','i1','certificado_energetico',?,?)`, [iso(-4000), iso(-400)])
+  run(`INSERT INTO property_inspections (id,property_id,tipo,fecha,valido_hasta) VALUES ('r2','i1','certificado_energetico',?,?)`, [iso(-3600), iso(30)])
+  run(`INSERT INTO property_inspections (id,property_id,tipo,fecha,valido_hasta) VALUES ('r3','i2','gas',?,?)`, [iso(-2000), iso(-3)])
+  // Seguro del hogar: definitiva que vence en 20 días con plazos (uno vencido y dos por llegar)
+  // y una oferta sin marcar con un gasto que no debe avisar
+  run(`INSERT INTO property_insurance (id,property_id,compania,fecha_inicio,fecha_vencimiento,definitivo) VALUES ('h1','i1','Mapfre',?,?,1)`, [iso(-345), iso(20)])
+  ;[[1, -5], [2, 10], [3, 40], [4, 100]].forEach(([k, d]) =>
+    run(`INSERT INTO property_expenses (id,property_id,descripcion,fecha_doc,total_cents,insurance_id,plazo_numero) VALUES (?,'i1','Seguro hogar',?,10000,'h1',?)`, ['e' + k, iso(d), k]))
+  run(`INSERT INTO property_insurance (id,property_id,compania,fecha_inicio,fecha_vencimiento,definitivo) VALUES ('h2','i2','Otra',?,?,0)`, [iso(-10), iso(5)])
+  run(`INSERT INTO property_expenses (id,property_id,descripcion,fecha_doc,total_cents,insurance_id,plazo_numero) VALUES ('e9','i2','Seguro hogar',?,5000,'h2',1)`, [iso(2)])
   if (config !== undefined) run(`INSERT INTO app_meta (clave,valor) VALUES ('inmuebles_facturacion_config',?)`, [config])
 }
 
@@ -95,6 +106,10 @@ test('coincide con el escritorio', async () => {
   assert.ok(movil.some(a => a.tipo === 'impuesto' && a.urgente && a.texto.includes('no consta')), 'impuesto sin constar')
   assert.ok(movil.some(a => a.tipo === 'multa' && a.texto.includes('(50 %)')), 'multa en plazo')
   assert.ok(movil.some(a => a.tipo === 'multa' && a.texto.startsWith('Multa sin pagar')), 'multa fuera de plazo')
+  assert.ok(movil.some(a => a.texto === 'Pago seguro hogar 1/4 (Mapfre): Piso Centro'), 'plazo del seguro vencido')
+  assert.ok(movil.some(a => a.texto === 'Certificado energético de Piso Centro caduca'), 'certificado')
+  assert.ok(movil.some(a => a.texto === 'Revisión del gas de Local pasada'), 'gas')
+  assert.ok(movil.some(a => a.texto.startsWith('Seguro de hogar (Mapfre) de Piso Centro renueva el')), 'renovación')
   assert.deepStrictEqual(ordenar(movil.map(clave)), ordenar(esperado.map(clave)))
   // Ordenados por fecha
   const fechas = movil.map(a => a.fecha)

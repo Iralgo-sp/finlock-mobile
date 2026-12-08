@@ -471,6 +471,49 @@ function getAvisos(db, hoy = new Date()) {
         texto: `${r.fecha < hoyStr ? 'Revisión de renta atrasada' : 'Toca revisar la renta'} de ${r.inquilino} (${r.nombre})` }))
   })
 
+  // Certificado energético y revisión del gas: el registro vigente (el más
+  // reciente) de cada tipo e inmueble, si caduca en 60 días o ya ha caducado
+  bloque(() => rows(db, `SELECT p.nombre, r.tipo, r.valido_hasta AS fecha FROM property_inspections r
+    JOIN properties p ON p.id = r.property_id
+    WHERE r.valido_hasta IS NOT NULL AND r.valido_hasta <= ?
+      AND r.id = (SELECT x.id FROM property_inspections x WHERE x.property_id = r.property_id AND x.tipo = r.tipo
+                  ORDER BY x.fecha DESC, x.id DESC LIMIT 1)`, [hasta]).forEach(r => {
+    const pasada = r.fecha < hoyStr
+    add('inmuebles', { tipo: 'revision_inmueble', fecha: r.fecha,
+      texto: r.tipo === 'gas' ? `Revisión del gas de ${r.nombre}${pasada ? ' pasada' : ': toca'}`
+        : `Certificado energético de ${r.nombre} ${pasada ? 'caducado' : 'caduca'}` })
+  }))
+
+  // Seguro del hogar: renovación de la definitiva más reciente de cada inmueble
+  bloque(() => rows(db, `SELECT p.nombre, s.compania, s.fecha_vencimiento AS fecha FROM property_insurance s
+    JOIN properties p ON p.id = s.property_id
+    WHERE s.definitivo = 1 AND s.fecha_vencimiento IS NOT NULL AND s.fecha_vencimiento <= ?
+      AND s.id = (SELECT x.id FROM property_insurance x WHERE x.property_id = s.property_id AND x.definitivo = 1
+                  ORDER BY x.fecha_inicio DESC, x.id DESC LIMIT 1)`, [hasta]).forEach(r =>
+    add('inmuebles', { tipo: 'seguro_hogar', fecha: r.fecha,
+      texto: `Seguro de hogar (${r.compania || '—'}) de ${r.nombre} renueva el ${ddmm(r.fecha)}` })))
+
+  // Plazos del seguro del hogar (gastos del inmueble) sin pagar: todos los
+  // vencidos y, de cada póliza, el siguiente por llegar
+  bloque(() => {
+    const conSiguiente = new Set()
+    rows(db, `SELECT e.insurance_id, p.nombre, s.compania, e.plazo_numero,
+        (SELECT COUNT(*) FROM property_expenses x WHERE x.insurance_id = e.insurance_id) AS total,
+        e.fecha_doc AS fecha, e.total_cents
+      FROM property_expenses e
+      JOIN property_insurance s ON s.id = e.insurance_id
+      JOIN properties p ON p.id = s.property_id
+      WHERE e.fecha_pago IS NULL AND s.definitivo = 1 AND e.fecha_doc <= ?
+      ORDER BY e.fecha_doc, e.plazo_numero`, [hasta]).forEach(r => {
+      if (r.fecha >= hoyStr) {
+        if (conSiguiente.has(r.insurance_id)) return
+        conSiguiente.add(r.insurance_id)
+      }
+      add('inmuebles', { tipo: 'seguro_hogar', fecha: r.fecha, importe_cents: -(r.total_cents || 0),
+        texto: `Pago seguro hogar ${r.plazo_numero}/${r.total} (${r.compania || '—'}): ${r.nombre}` })
+    })
+  })
+
   // Meses pendientes de facturar: un aviso por contrato, con la fecha (fin de
   // mes) del periodo más antiguo
   bloque(() => {
