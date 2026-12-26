@@ -29,8 +29,11 @@
       </button>
 
       <div id="file-selector" class="hidden">
-        <label class="field-label">Archivo</label>
-        <select id="file-select" class="field-input"></select>
+        <span class="field-label">Archivo</span>
+        <div class="archivo-elegido">
+          <span id="file-name" class="archivo-nombre"></span>
+          <button id="btn-cambiar-archivo" class="btn-enlace" type="button">Cambiar</button>
+        </div>
       </div>
 
       <div id="password-section" class="hidden">
@@ -196,6 +199,7 @@
 
   <!-- Scripts externos (globals antes que los módulos) -->
   <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <script src="https://apis.google.com/js/api.js" async defer></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.3/sql-wasm.js"></script>
 
   <!-- Módulos de la app -->

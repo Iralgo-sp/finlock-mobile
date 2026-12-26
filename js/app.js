@@ -3,7 +3,6 @@
 // ── Estado ────────────────────────────────────────────────────────────────────
 let _SQL        = null
 let _db         = null
-let _archivos   = []
 let _archivoId  = null
 let _cuentaId   = null
 let _cuentaActiva = null
@@ -126,31 +125,54 @@ document.getElementById('btn-google').addEventListener('click', async () => {
     setStatus('Configura tu Google Client ID en js/config.js', 'error')
     return
   }
-  setStatus('Conectando con Google…')
-  try {
-    const token = await authorize(CONFIG.GOOGLE_CLIENT_ID)
-    setStatus('Buscando archivos .enc en Drive…')
-    _archivos = await buscarArchivos(token)
+  await conectarArchivo(false)
+})
 
-    if (!_archivos.length) {
-      setStatus('No se encontraron archivos .enc en tu Google Drive', 'error')
-      return
+document.getElementById('btn-cambiar-archivo').addEventListener('click', () => conectarArchivo(true))
+
+// Prepara el .enc que se va a abrir: el recordado de la última vez o, si no hay,
+// ya no está accesible o se pide otro, el que se elija en el selector de Google
+async function conectarArchivo(elegirOtro) {
+  const botones = ['btn-google', 'btn-cambiar-archivo'].map(id => document.getElementById(id))
+  botones.forEach(b => { b.disabled = true })
+  try {
+    let token = tokenVigente()
+    if (!token) {
+      setStatus('Conectando con Google…')
+      token = await authorize(CONFIG.GOOGLE_CLIENT_ID)
     }
 
-    const sel    = document.getElementById('file-selector')
-    const select = document.getElementById('file-select')
-    select.innerHTML = _archivos.map(f =>
-      `<option value="${f.id}">${f.name}</option>`
-    ).join('')
-    sel.classList.remove('hidden')
+    const recordado = archivoRecordado()
+    let archivo = null
+    if (recordado && !elegirOtro) {
+      setStatus('Comprobando tu archivo…')
+      archivo = await comprobarArchivo(token, recordado.id)
+    }
+
+    if (!archivo) {
+      setStatus(recordado && !elegirOtro
+        ? `«${recordado.name}» ya no está disponible. Elige de nuevo tu archivo .enc`
+        : 'Elige tu archivo .enc')
+      archivo = await elegirArchivo(token)
+      if (!archivo) { setStatus(''); return }
+      if (!/\.enc$/i.test(archivo.name)) {
+        setStatus(`«${archivo.name}» no es un archivo .enc`, 'error')
+        return
+      }
+      recordarArchivo(archivo)
+    }
+
+    _archivoId = archivo.id
+    document.getElementById('file-name').textContent = archivo.name
+    document.getElementById('file-selector').classList.remove('hidden')
     document.getElementById('password-section').classList.remove('hidden')
-    _archivoId = _archivos[0].id
-    select.addEventListener('change', () => { _archivoId = select.value })
     setStatus('')
   } catch (e) {
     setStatus('Error al conectar con Google: ' + e.message, 'error')
+  } finally {
+    botones.forEach(b => { b.disabled = false })
   }
-})
+}
 
 document.getElementById('btn-unlock').addEventListener('click', abrirArchivo)
 document.getElementById('input-password').addEventListener('keydown', e => {
@@ -164,8 +186,9 @@ async function abrirArchivo() {
 
   document.getElementById('btn-unlock').disabled = true
   try {
+    const token = tokenVigente() || await authorize(CONFIG.GOOGLE_CLIENT_ID)
     setStatus('Descargando archivo…')
-    const bytes = await descargarArchivo(getToken(), _archivoId)
+    const bytes = await descargarArchivo(token, _archivoId)
 
     setStatus('Derivando clave (puede tardar unos segundos)…')
     const dbBytes = await abrirEnc(bytes, pwd)

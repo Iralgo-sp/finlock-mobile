@@ -117,6 +117,29 @@ html, body {
 }
 .hidden { display: none !important; }
 
+.archivo-elegido {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.archivo-nombre {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 15px;
+}
+.btn-enlace {
+  flex-shrink: 0;
+  padding: 10px 4px;
+  border: none;
+  background: none;
+  color: var(--primary);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.btn-enlace:disabled { opacity: .5; }
+
 /* ── Botones ─────────────────────────────────────────────────────────────── */
 .btn-primary {
   display: block;

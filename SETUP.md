@@ -4,7 +4,7 @@
 
 1. Ve a https://console.cloud.google.com
 2. Crea un nuevo proyecto (ej. "FinLock Mobile")
-3. En **APIs y servicios → Biblioteca**, busca "Google Drive API" y actívala
+3. En **APIs y servicios → Biblioteca**, activa **Google Drive API** y **Google Picker API**
 4. En **APIs y servicios → Credenciales**, crea credenciales:
    - Tipo: **ID de cliente de OAuth 2.0**
    - Tipo de aplicación: **Aplicación web**
@@ -13,14 +13,19 @@
      - `http://localhost:8080` (para pruebas locales)
      - `https://TU_USUARIO.github.io` (para producción)
 5. Copia el **ID de cliente** (termina en `.apps.googleusercontent.com`)
+6. En **Credenciales**, crea también una **Clave de API** y restríngela:
+   - Sitios web: `https://TU_USUARIO.github.io/*`, `http://localhost:8080/*` y `https://docs.google.com/*`
+     (la última hace falta porque el selector de archivos se abre desde ahí)
+   - APIs: Google Picker API y Google Drive API
 
 ## 2. Configurar la app
 
-Abre `js/config.js` y reemplaza el CLIENT_ID:
+Abre `js/config.js` y reemplaza el CLIENT_ID y la clave de API:
 
 ```js
 const CONFIG = {
-  GOOGLE_CLIENT_ID: 'XXXXXXXXX.apps.googleusercontent.com'
+  GOOGLE_CLIENT_ID: 'XXXXXXXXX.apps.googleusercontent.com',
+  GOOGLE_API_KEY: 'XXXXXXXXX'
 }
 ```
 
@@ -56,6 +61,8 @@ Abre http://localhost:8080 en el navegador.
 
 ## Notas de seguridad
 
+- La app solo puede ver el archivo `.enc` que eliges en el selector de Google (permiso `drive.file`), no el resto de tu Drive
+- Si usaste una versión anterior, retira su permiso antiguo sobre todo el Drive en https://myaccount.google.com/connections y vuelve a conectar
 - La contraseña **nunca sale de tu dispositivo**
 - El descifrado ocurre en el navegador con Web Crypto API
 - El token de Google Drive dura 1 hora; al expirar se pide de nuevo
