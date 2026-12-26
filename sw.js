@@ -38,6 +38,7 @@ self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET' ||
       url.includes('googleapis.com') ||
       url.includes('accounts.google.com') ||
+      url.includes('apis.google.com') ||
       url.includes('cdnjs.cloudflare.com')) return
 
   e.respondWith(
